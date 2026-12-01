@@ -38,11 +38,11 @@ English | [简体中文](README.zh.md)
 <details open>
 <summary>Click to collapse</summary>
 
-<a href="https://www.dynadot.com/zh/black-friday-sale?utm_source=github&amp;utm_medium=display&amp;utm_campaign=Promo&amp;drefid=5656">
+<a href="https://www.dynadot.com/zh/market?utm_source=github&amp;utm_medium=display&amp;utm_campaign=dm&amp;drefid=5656">
   <img src="./assets/dynadot-logo.png" alt="Dynadot" width="220" />
 </a>
 
-Dynadot是ICANN认证，域名保有量全球前五的域名注册商，首屈一指的国际域名交易平台。为所有用户提供以域名为中心的域名注册，域名交易，域名管理，以及企业邮箱及建站服务。为所有用户提供多种域名优惠，并支持免费提交域名抢注需求。[Dynadot黑五活动](https://www.dynadot.com/zh/black-friday-sale?utm_source=github&utm_medium=display&utm_campaign=Promo&drefid=5656)正式上线！探索我们的官方优惠页面，个位数价格注册域名，五折购入建站工具与专业版邮箱。
+Dynadot是ICANN认证，域名保有量全球前五的域名注册商，首屈一指的国际域名交易平台。为所有用户提供以域名为中心的域名注册，域名交易，域名管理，以及企业邮箱及建站服务。为所有用户提供多种域名优惠，并支持免费提交域名抢注需求。访问集合多种类，低佣金，可分期且无保留价格的[Dynadot域名市场](https://www.dynadot.com/zh/market?utm_source=github&utm_medium=display&utm_campaign=dm&drefid=5656)，找到与您最匹配的心仪域名。
 
 ---
 
