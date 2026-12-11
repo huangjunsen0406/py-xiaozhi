@@ -1,7 +1,7 @@
 // 无边框可调整大小的窗口基类
 import QtQuick
 import QtQuick.Window
-import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 import "../theme"
 
 Window {
@@ -36,16 +36,21 @@ Window {
         border.width: root.isMaximized ? 0 : 1
         border.color: Theme.border
 
-        // 使用 layer 实现圆角裁剪；Windows 下跳过逐帧离屏 OpacityMask FBO，
-        // 避免高频拖拽与 GIF 动画重绘时拖垮 DWM 合成器，改用轻量 clip。
+        // 使用 QtQuick.Effects.MultiEffect（属于 PySide6-Essentials）实现圆角裁剪；
+        // Windows 下跳过逐帧离屏 FBO，避免高频拖拽与 GIF 动画重绘时拖垮 DWM 合成器，改用轻量 clip。
+        Rectangle {
+            id: windowMask
+            anchors.fill: parent
+            radius: container.radius
+            visible: false
+            layer.enabled: true
+        }
+
         clip: true
         layer.enabled: !root.isMaximized && Qt.platform.os !== "windows"
-        layer.effect: OpacityMask {
-            maskSource: Rectangle {
-                width: container.width
-                height: container.height
-                radius: container.radius
-            }
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: windowMask
         }
 
         // 内容区域
