@@ -183,7 +183,7 @@ jobs:
               VENV_PY="${PWD}/.venv/bin/python"
               file "$VENV_PY" || true
               arch -x86_64 env PYTHON="$VENV_PY" ./scripts/bundle_ffmpeg.sh mac x64
-              file libs/ffmpeg/mac/x64/ffmpeg libs/ffmpeg/mac/x64/ffprobe
+              file libs/ffmpeg/mac/x64/ffmpeg
               if ! file libs/ffmpeg/mac/x64/ffmpeg | grep -Eq 'x86_64|i386'; then
                 echo "::error::ffmpeg 不是 x86_64: $(file libs/ffmpeg/mac/x64/ffmpeg)"
                 exit 1

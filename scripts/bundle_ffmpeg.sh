@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Bundle redistributable ffmpeg + ffprobe into libs/ffmpeg/<plat>/<arch>/
+# Bundle redistributable ffmpeg into libs/ffmpeg/<plat>/<arch>/
+# (ffprobe is intentionally omitted to save ~50-77MB per package;
+# AudioDecoder falls back to `ffmpeg -i` for duration probing.)
 # Never copy Homebrew/apt/choco dynamic-linked binaries as the only strategy.
 #
 # Usage:
@@ -181,9 +183,8 @@ bundle_btbn_linux() {
     echo "ERROR: bin/ not found in BtbN archive" >&2
     exit 1
   fi
-  cp "$bin_dir/ffmpeg" "$bin_dir/ffprobe" "$DEST/"
+  cp "$bin_dir/ffmpeg" "$DEST/"
   smoke_unix "$DEST/ffmpeg"
-  smoke_unix "$DEST/ffprobe"
 }
 
 bundle_btbn_win() {
@@ -201,12 +202,11 @@ bundle_btbn_win() {
     echo "ERROR: bin/ not found in BtbN zip" >&2
     exit 1
   fi
-  # static-ish lgpl zip: ffmpeg.exe + ffprobe.exe (no shared DLL set)
-  cp "$bin_dir/ffmpeg.exe" "$bin_dir/ffprobe.exe" "$DEST/"
+  # static-ish lgpl zip: ffmpeg.exe only (skip ~60MB duplicate ffprobe.exe)
+  cp "$bin_dir/ffmpeg.exe" "$DEST/"
   # if shared build ever used, copy DLLs:
   find "$bin_dir" -maxdepth 1 -name '*.dll' -exec cp {} "$DEST/" \;
   smoke_win "$DEST/ffmpeg.exe"
-  smoke_win "$DEST/ffprobe.exe"
 }
 
 is_homebrew_path() {
@@ -268,30 +268,10 @@ PY
 
   cp "$ffmpeg_src" "$DEST/ffmpeg"
 
-  if [[ -n "${ffprobe_src:-}" ]] && [[ -f "$ffprobe_src" ]] && ! is_homebrew_path "$ffprobe_src"; then
-    cp "$ffprobe_src" "$DEST/ffprobe"
-  fi
-
-  # Sibling next to ffmpeg (static_ffmpeg layout / imageio)
-  if [[ ! -f "$DEST/ffprobe" ]]; then
-    local sibling
-    sibling="$(dirname "$ffmpeg_src")/ffprobe"
-    if [[ -f "$sibling" ]] && ! is_homebrew_path "$sibling"; then
-      cp "$sibling" "$DEST/ffprobe"
-    fi
-  fi
-
-  if [[ ! -f "$DEST/ffprobe" ]]; then
-    echo "ERROR: portable ffprobe not found (install static-ffmpeg for mac bundling)" >&2
-    exit 1
-  fi
-
-  chmod +x "$DEST/ffmpeg" "$DEST/ffprobe"
+  chmod +x "$DEST/ffmpeg"
   xattr -cr "$DEST" 2>/dev/null || true
   check_mac_no_homebrew "$DEST/ffmpeg"
-  check_mac_no_homebrew "$DEST/ffprobe"
   smoke_unix "$DEST/ffmpeg"
-  smoke_unix "$DEST/ffprobe"
 }
 
 case "$PLAT" in
@@ -304,21 +284,19 @@ case "$PLAT" in
     ;;
 esac
 
-# Final layout guard (fail CI if either binary missing)
+# Final layout guard (fail CI if ffmpeg binary missing)
 if [[ "$PLAT" == "win" ]]; then
   ffmpeg_bin="$DEST/ffmpeg.exe"
-  ffprobe_bin="$DEST/ffprobe.exe"
 else
   ffmpeg_bin="$DEST/ffmpeg"
-  ffprobe_bin="$DEST/ffprobe"
 fi
-if [[ ! -f "$ffmpeg_bin" ]] || [[ ! -f "$ffprobe_bin" ]]; then
-  echo "ERROR: expected both binaries under $DEST" >&2
+if [[ ! -f "$ffmpeg_bin" ]]; then
+  echo "ERROR: expected ffmpeg binary under $DEST" >&2
   ls -la "$DEST" >&2 || true
   exit 1
 fi
 if [[ "$PLAT" != "win" ]]; then
-  chmod +x "$ffmpeg_bin" "$ffprobe_bin"
+  chmod +x "$ffmpeg_bin"
 fi
 
 echo "==> Done. Contents of $DEST:"

@@ -60,8 +60,9 @@ dependencies = [
 gui = [
     # PySide6 6.12.x on Python 3.10/3.11 hits PYSIDE-3509
     # (Fatal Python error: none_dealloc: deallocating None).
-    "PySide6>=6.6.0,<6.12; python_version < '3.12'",
-    "PySide6>=6.6.0; python_version >= '3.12'",
+    # 使用 PySide6-Essentials 排除 QtWebEngineCore(~233MB)/QtPdf/Qt3D/QtCharts 等未用插件
+    "PySide6-Essentials>=6.6.0,<6.12; python_version < '3.12'",
+    "PySide6-Essentials>=6.6.0; python_version >= '3.12'",
     "qasync>=0.27.1",
 ]
 

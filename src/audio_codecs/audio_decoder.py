@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import re
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -20,6 +21,7 @@ logger = get_logger()
 _SUBPROCESS_KW = (
     {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 )
+_FFMPEG_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
 
 # 本地路径或 http(s) 流
 AudioSource = str | Path
@@ -84,11 +86,10 @@ class AudioDecoder:
                 await process.wait()
                 process = None
             except FileNotFoundError:
-                logger.warning(
-                    "ffprobe 不可用（未找到内置 libs/ffmpeg 且系统 PATH 无 ffprobe），"
-                    f"无法获取音频时长。尝试路径: {ffprobe}"
+                logger.debug(
+                    f"ffprobe 不可用（尝试路径: {ffprobe}），回退使用 ffmpeg 解析音频时长"
                 )
-                return 0
+                return await AudioDecoder._get_duration_via_ffmpeg(source, headers)
             except OSError as e:
                 logger.warning(f"ffprobe 启动失败: {ffprobe}: {e}", exc_info=True)
                 return 0
@@ -128,6 +129,60 @@ class AudioDecoder:
         except Exception as e:
             logger.warning(f"解析音频时长失败: {e}", exc_info=True)
             return 0
+        finally:
+            await AudioDecoder._terminate_process(process)
+            if communication is not None:
+                await asyncio.gather(communication, return_exceptions=True)
+
+    @staticmethod
+    async def _get_duration_via_ffmpeg(
+        source: AudioSource,
+        headers: Mapping[str, str] | None = None,
+    ) -> float:
+        """无 ffprobe 时用 ffmpeg -hide_banner -i <source> 从 stderr 提取时长。"""
+        process = None
+        communication = None
+        try:
+            ffmpeg = get_ffmpeg_path()
+            cmd = [ffmpeg, "-hide_banner"]
+            if is_http_url(source):
+                cmd.extend(_ffmpeg_header_args(headers))
+            cmd.extend(["-i", str(source)])
+            try:
+                process = await AudioDecoder._spawn_process(
+                    *cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    **_SUBPROCESS_KW,
+                )
+            except FileNotFoundError:
+                logger.warning(
+                    "ffmpeg 与 ffprobe 均不可用，无法获取音频时长。"
+                    f"尝试路径: {ffmpeg}"
+                )
+                return 0.0
+            except OSError as e:
+                logger.warning(f"ffmpeg 启动失败: {ffmpeg}: {e}", exc_info=True)
+                return 0.0
+
+            communication = asyncio.create_task(process.communicate())
+            _, stderr = await asyncio.shield(communication)
+            stderr_text = stderr.decode("utf-8", errors="ignore")
+            match = _FFMPEG_DURATION_RE.search(stderr_text)
+            if match:
+                hours = int(match.group(1))
+                minutes = int(match.group(2))
+                seconds = float(match.group(3))
+                duration = hours * 3600.0 + minutes * 60.0 + seconds
+                logger.debug(
+                    f"通过 ffmpeg 解析音频时长: {duration:.2f}秒 ({_source_label(source)})"
+                )
+                return duration
+            logger.debug(f"ffmpeg 未输出有效时长 ({_source_label(source)})")
+            return 0.0
+        except Exception as e:
+            logger.warning(f"通过 ffmpeg 解析音频时长失败: {e}", exc_info=True)
+            return 0.0
         finally:
             await AudioDecoder._terminate_process(process)
             if communication is not None:

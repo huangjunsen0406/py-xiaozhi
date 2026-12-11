@@ -70,6 +70,8 @@ class VolumeController:
                 except ImportError:
                     missing.append(module)
         elif system == "Darwin":
+            if shutil.which("osascript"):
+                return
             try:
                 __import__("applescript")
             except ImportError:

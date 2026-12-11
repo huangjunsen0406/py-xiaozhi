@@ -1,12 +1,32 @@
-"""macOS 音量后端（applescript）."""
+"""macOS 音量后端（优先 applescript，缺失时回退系统内置 osascript）."""
 
 from __future__ import annotations
 
+import subprocess
+from types import SimpleNamespace
 from typing import Any
 
 from src.logging import get_logger
 
 logger = get_logger()
+
+
+class _OsascriptRunner:
+    """基于系统内置 osascript 的轻量执行器，避免打包环境缺少 applescript 包。"""
+
+    @staticmethod
+    def run(script: str) -> SimpleNamespace:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return SimpleNamespace(
+            code=proc.returncode,
+            out=proc.stdout,
+            err=proc.stderr,
+        )
 
 
 class MacosVolumeBackend:
@@ -16,7 +36,13 @@ class MacosVolumeBackend:
 
     def _lazy_import(self, module_name: str) -> Any:
         if module_name not in self._module_cache:
-            self._module_cache[module_name] = __import__(module_name)
+            try:
+                self._module_cache[module_name] = __import__(module_name)
+            except ImportError:
+                if module_name == "applescript":
+                    self._module_cache[module_name] = _OsascriptRunner()
+                else:
+                    raise
         return self._module_cache[module_name]
 
     def _init(self) -> None:
