@@ -287,6 +287,27 @@ jobs:
           fi
           echo "Architecture OK: $EXPECT"
 
+      # 硬运行时签名下，PyInstaller 内嵌的 dylib 是 ad-hoc 签名，
+      # 与主可执行文件 Team ID 不同。缺少该权利时 dyld 直接拒绝加载
+      # libpython3.10.dylib，产物启动即退出（CI 架构校验无法发现）。
+      - name: Verify macOS hardened runtime entitlements
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find dist -name '*.app' -type d | head -1 || true)"
+          if [ -z "$app" ]; then
+            echo "::error::未找到 .app，无法校验签名权利"
+            exit 1
+          fi
+          if ! codesign -d --entitlements :- "$app" 2>/dev/null \
+              | grep -q 'com.apple.security.cs.disable-library-validation'; then
+            echo "::error::.app 缺少 disable-library-validation 权利，产物启动时会因 Team ID 校验失败而崩溃"
+            codesign -d --entitlements :- "$app" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Entitlements OK: disable-library-validation present"
+
       - name: Rename artifact with platform suffix
         shell: bash
         run: |
