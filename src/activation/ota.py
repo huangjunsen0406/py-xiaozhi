@@ -137,8 +137,12 @@ class OtaConfigClient:
             if ws.get("url"):
                 updates["SYSTEM_OPTIONS.NETWORK.WEBSOCKET_URL"] = ws["url"]
                 logger.info(f"WebSocket URL: {ws['url']}")
-            token = ws.get("token", "test-token") or "test-token"
-            updates["SYSTEM_OPTIONS.NETWORK.WEBSOCKET_ACCESS_TOKEN"] = token
+            raw_token = ws.get("token")
+            token = str(raw_token).strip() if raw_token is not None else ""
+            if token:
+                updates["SYSTEM_OPTIONS.NETWORK.WEBSOCKET_ACCESS_TOKEN"] = token
+            else:
+                logger.warning("OTA 响应中的 websocket.token 为空，未更新本地 WebSocket 令牌")
         if updates and not self._config.update_configs(updates):
             raise OSError("OTA 配置保存失败，激活状态未更新")
         if updates:

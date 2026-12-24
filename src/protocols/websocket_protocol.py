@@ -16,6 +16,18 @@ ssl_context = ssl.create_default_context()
 logger = get_logger()
 
 
+def _extract_handshake_status_code(exc: Exception) -> int | None:
+    """提取 websockets 握手失败时的 HTTP 状态码（兼容 websockets 11~15+）."""
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+    if isinstance(status_code, int):
+        return status_code
+    legacy_code = getattr(exc, "status_code", None)
+    if isinstance(legacy_code, int):
+        return legacy_code
+    return None
+
+
 class WebsocketProtocol(Protocol):
     def __init__(self, config=None, audio_config=None):
         super().__init__()
@@ -51,14 +63,36 @@ class WebsocketProtocol(Protocol):
             "Device-Id": device_id,  # 获取设备MAC地址
             "Client-Id": client_id,
         }
-        if access_token:
-            token_str = str(access_token).strip()
-            if token_str:
-                self.HEADERS["Authorization"] = (
-                    token_str if " " in token_str else f"Bearer {token_str}"
-                )
+        token_str = str(access_token).strip() if access_token is not None else ""
+        if token_str:
+            self.HEADERS["Authorization"] = (
+                token_str if " " in token_str else f"Bearer {token_str}"
+            )
         else:
-            self.HEADERS["Authorization"] = f"Bearer {access_token}"
+            logger.warning(
+                "未配置有效的 WebSocket Token（需由 OTA 下发），本次连接不附带 Authorization 头"
+            )
+
+    async def _refresh_token_from_ota(self) -> bool:
+        """握手鉴权失败（401/403）时通过 OTA 重新拉取动态 WebSocket 令牌."""
+        try:
+            from src.activation.identity import DeviceIdentity
+            from src.activation.ota import OtaConfigClient
+
+            identity = DeviceIdentity()
+            identity.init_paths()
+            identity.ensure_efuse_file()
+            ota = OtaConfigClient(self.config, identity)
+            ota.initialize_config()
+            await ota.ensure_local_ip()
+            await ota.fetch_ota_config()
+            new_token = self.config.get_config(
+                "SYSTEM_OPTIONS.NETWORK.WEBSOCKET_ACCESS_TOKEN"
+            )
+            return bool(new_token and str(new_token).strip())
+        except Exception as exc:
+            logger.warning("通过 OTA 刷新 WebSocket 令牌失败: %s", exc)
+            return False
 
     async def _open_websocket(self, current_ssl_context):
         """建立 WebSocket 连接，兼容新旧版 websockets 参数名."""
@@ -104,7 +138,26 @@ class WebsocketProtocol(Protocol):
             current_ssl_context = (
                 ssl_context if self.WEBSOCKET_URL.startswith("wss://") else None
             )
-            websocket = await self._open_websocket(current_ssl_context)
+            try:
+                websocket = await self._open_websocket(current_ssl_context)
+            except Exception as open_exc:
+                status_code = _extract_handshake_status_code(open_exc)
+                if status_code not in (401, 403):
+                    raise
+                logger.warning(
+                    "WebSocket 握手鉴权失败 (HTTP %s)，尝试通过 OTA 刷新动态令牌后重试",
+                    status_code,
+                )
+                refreshed = await self._refresh_token_from_ota()
+                if not refreshed or generation != self._open_generation or self._shutdown:
+                    raise
+                self._load_connection_config()
+                if not self.WEBSOCKET_URL:
+                    raise ValueError("WebSocket 地址未配置") from open_exc
+                current_ssl_context = (
+                    ssl_context if self.WEBSOCKET_URL.startswith("wss://") else None
+                )
+                websocket = await self._open_websocket(current_ssl_context)
 
             if generation != self._open_generation or self._shutdown:
                 await websocket.close()
