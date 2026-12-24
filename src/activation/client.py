@@ -77,7 +77,8 @@ class ActivationHttpClient:
         max_retries = 60
         pending_interval = 3
         error_interval = 5
-        timeout = aiohttp.ClientTimeout(total=10)
+        # 官方 /ota/activate 为 ~10s 长轮询，放宽 total=20 避免 10s 撞线超时
+        timeout = aiohttp.ClientTimeout(total=20, connect=10)
 
         async with aiohttp.ClientSession(timeout=timeout) as session:
             for attempt in range(max_retries):
@@ -123,6 +124,9 @@ class ActivationHttpClient:
                 )
         except asyncio.CancelledError:
             raise
+        except asyncio.TimeoutError:
+            logger.info("等待服务器激活响应超时，继续重试...")
+            return "pending"
         except Exception as e:
             logger.warning(f"激活请求失败: {e}，重试中...", exc_info=True)
         return "error"
