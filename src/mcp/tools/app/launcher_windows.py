@@ -1,11 +1,15 @@
 """Windows系统应用程序启动器.
 
 提供Windows平台下的应用程序启动功能。
-所有 subprocess 调用均使用列表形式，不使用 shell=True。
+安全边界：
+- 严禁通过 ``powershell -Command`` 或任何脚本解释器拼接/执行应用名；
+- 仅支持启动已验证的本地 ``.exe``、``.lnk`` 快捷方式、UWP ``shell:AppsFolder\\`` 路径
+  或内置白名单中的系统应用。
 """
 
-import base64
 import os
+import re
+import shutil
 import subprocess
 
 from src.logging import get_logger
@@ -15,81 +19,53 @@ logger = get_logger()
 # Windows 进程创建标志（仅在 Windows 上可用）
 _DETACHED_PROCESS = 0x00000008
 
+# 与 scanner_windows.py 对齐的内置系统应用白名单
+_ALLOWED_WINDOWS_SYSTEM_APPS = frozenset(
+    {
+        "calc",
+        "notepad",
+        "mspaint",
+        "explorer",
+        "taskmgr",
+        "control",
+        "ms-settings:",
+    }
+)
 
-def launch_application(app_name: str) -> bool:
-    """在Windows上启动应用程序.
-
-    Args:
-        app_name: 应用程序名称
-
-    Returns:
-        bool: 启动是否成功
-    """
-    try:
-        logger.info(f"[WindowsLauncher] 启动应用程序: {app_name}")
-
-        # 按优先级尝试不同的启动方法
-        launch_methods = [
-            ("PowerShell Start-Process", _try_powershell_start),
-            ("os.startfile", _try_os_startfile),
-            ("注册表查找", _try_registry_launch),
-            ("常见路径", _try_common_paths),
-            ("where命令", _try_where_command),
-            ("UWP应用", _launch_uwp_app),
-        ]
-
-        for method_name, method_func in launch_methods:
-            try:
-                if method_func(app_name):
-                    logger.info(f"[WindowsLauncher] {method_name}成功启动: {app_name}")
-                    return True
-                else:
-                    logger.debug(f"[WindowsLauncher] {method_name}启动失败: {app_name}")
-            except Exception as e:
-                logger.debug(f"[WindowsLauncher] {method_name}异常: {e}")
-
-        logger.warning(f"[WindowsLauncher] 所有Windows启动方法都失败了: {app_name}")
-        return False
-
-    except Exception as e:
-        logger.error(f"[WindowsLauncher] Windows启动异常: {e}", exc_info=True)
-        return False
+# UWP shell:AppsFolder\<PackageFamilyName>!<AppId> 允许的字符集
+_UWP_PATH_RE = re.compile(r"^shell:AppsFolder\\[A-Za-z0-9._\-!]+$")
 
 
 def launch_uwp_app_by_path(uwp_path: str) -> bool:
-    """通过UWP路径启动应用程序.
-
-    Args:
-        uwp_path: UWP应用程序路径（shell:AppsFolder\\...格式）
-
-    Returns:
-        bool: 启动是否成功
-    """
+    """通过已校验的 UWP AppsFolder 路径启动应用程序."""
     try:
-        if uwp_path.startswith("shell:AppsFolder\\"):
-            subprocess.Popen(
-                ["explorer.exe", uwp_path],
-                creationflags=_DETACHED_PROCESS,
-            )
-            logger.info(f"[WindowsLauncher] UWP应用启动成功: {uwp_path}")
-            return True
-        else:
+        if not isinstance(uwp_path, str) or not _UWP_PATH_RE.fullmatch(uwp_path):
+            logger.warning(f"[WindowsLauncher] 拒绝无效的 UWP 路径: {uwp_path!r}")
             return False
+
+        subprocess.Popen(
+            ["explorer.exe", uwp_path],
+            creationflags=_DETACHED_PROCESS,
+        )
+        logger.info(f"[WindowsLauncher] UWP应用启动成功: {uwp_path}")
+        return True
     except Exception as e:
         logger.error(f"[WindowsLauncher] UWP应用启动失败: {e}", exc_info=True)
         return False
 
 
 def launch_shortcut(shortcut_path: str) -> bool:
-    """启动快捷方式文件.
-
-    Args:
-        shortcut_path: 快捷方式文件路径
-
-    Returns:
-        bool: 启动是否成功
-    """
+    """启动已存在的 .lnk 快捷方式文件."""
     try:
+        if (
+            not isinstance(shortcut_path, str)
+            or "\x00" in shortcut_path
+            or not shortcut_path.lower().endswith(".lnk")
+            or not os.path.isfile(shortcut_path)
+        ):
+            logger.warning(f"[WindowsLauncher] 拒绝无效快捷方式: {shortcut_path!r}")
+            return False
+
         os.startfile(shortcut_path)
         logger.info(f"[WindowsLauncher] 快捷方式启动成功: {shortcut_path}")
         return True
@@ -98,227 +74,74 @@ def launch_shortcut(shortcut_path: str) -> bool:
         return False
 
 
-def _try_powershell_start(app_name: str) -> bool:
-    """尝试使用 PowerShell Start-Process 启动应用程序."""
+def launch_executable(exe_path: str) -> bool:
+    """直接启动已存在的本地 .exe 可执行文件（不经由 PowerShell / shell）."""
     try:
-        result = subprocess.run(
-            ["powershell", "-Command", "Start-Process", "-FilePath", app_name],
-            capture_output=True,
-            text=True,
-            timeout=10,
+        if (
+            not isinstance(exe_path, str)
+            or "\x00" in exe_path
+            or not exe_path.lower().endswith(".exe")
+            or not os.path.isfile(exe_path)
+        ):
+            logger.warning(f"[WindowsLauncher] 拒绝无效可执行文件: {exe_path!r}")
+            return False
+
+        subprocess.Popen(
+            [exe_path],
+            creationflags=_DETACHED_PROCESS,
         )
-        return result.returncode == 0
-    except Exception:
-        return False
-
-
-def _try_os_startfile(app_name: str) -> bool:
-    """尝试使用os.startfile启动应用程序."""
-    try:
-        os.startfile(app_name)
+        logger.info(f"[WindowsLauncher] 可执行文件启动成功: {exe_path}")
         return True
-    except OSError:
+    except Exception as e:
+        logger.error(f"[WindowsLauncher] 可执行文件启动失败: {e}", exc_info=True)
         return False
 
 
-def _try_registry_launch(app_name: str) -> bool:
-    """尝试通过注册表查找并启动应用程序."""
+def launch_system_app(system_target: str) -> bool:
+    """启动白名单内的 Windows 系统内置应用."""
     try:
-        executable_path = _find_executable_in_registry(app_name)
-        if executable_path:
-            subprocess.Popen(
-                [executable_path],
-                creationflags=_DETACHED_PROCESS,
-            )
-            return True
-    except Exception as e:
-        logger.debug(f"[WindowsLauncher] 注册表查找应用失败: {e}")
-    return False
+        if not isinstance(system_target, str):
+            return False
+        target = system_target.strip().lower()
+        if target not in _ALLOWED_WINDOWS_SYSTEM_APPS:
+            logger.warning(f"[WindowsLauncher] 拒绝未在白名单的系统应用: {system_target!r}")
+            return False
 
-
-def _try_common_paths(app_name: str) -> bool:
-    """尝试常见的应用程序路径."""
-    username = os.getenv("USERNAME", "")
-    common_paths = [
-        f"C:\\Program Files\\{app_name}\\{app_name}.exe",
-        f"C:\\Program Files (x86)\\{app_name}\\{app_name}.exe",
-        f"C:\\Users\\{username}\\AppData\\Local\\Programs\\{app_name}\\{app_name}.exe",
-        f"C:\\Users\\{username}\\AppData\\Local\\{app_name}\\{app_name}.exe",
-        f"C:\\Users\\{username}\\AppData\\Roaming\\{app_name}\\{app_name}.exe",
-    ]
-
-    for path in common_paths:
-        if os.path.exists(path):
-            try:
-                subprocess.Popen(
-                    [path],
-                    creationflags=_DETACHED_PROCESS,
-                )
-                return True
-            except Exception:
-                continue
-    return False
-
-
-def _try_where_command(app_name: str) -> bool:
-    """尝试使用where命令查找并启动应用程序."""
-    try:
-        result = subprocess.run(
-            ["where", app_name],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            exe_path = result.stdout.strip().split("\n")[0]
-            if exe_path and os.path.exists(exe_path):
-                subprocess.Popen(
-                    [exe_path],
-                    creationflags=_DETACHED_PROCESS,
-                )
-                return True
-    except Exception as e:
-        logger.debug(f"[WindowsLauncher] where.exe 查找应用失败: {e}")
-    return False
-
-
-_UNINSTALL_REGISTRY_PATHS = (
-    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
-)
-
-
-def _query_reg_value(winreg, key, name: str) -> str:
-    try:
-        value = winreg.QueryValueEx(key, name)[0]
-        return str(value) if value else ""
-    except OSError:
-        return ""
-
-
-def _find_exe_in_dir(install_location: str, app_name_lower: str) -> str | None:
-    if not install_location or not os.path.exists(install_location):
-        return None
-    for root, _dirs, files in os.walk(install_location):
-        for file in files:
-            lower = file.lower()
-            if lower.endswith(".exe") and app_name_lower in lower:
-                return os.path.join(root, file)
-    return None
-
-
-def _extract_exe_from_subkey(winreg, subkey, app_name_lower: str) -> str | None:
-    display_name = _query_reg_value(winreg, subkey, "DisplayName")
-    if app_name_lower not in display_name.lower():
-        return None
-
-    install_location = _query_reg_value(winreg, subkey, "InstallLocation")
-    found = _find_exe_in_dir(install_location, app_name_lower)
-    if found:
-        return found
-
-    display_icon = _query_reg_value(winreg, subkey, "DisplayIcon")
-    if display_icon.endswith(".exe") and os.path.exists(display_icon):
-        return display_icon
-    return None
-
-
-def _search_registry_path(winreg, registry_path: str, app_name_lower: str) -> str | None:
-    try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, registry_path) as key:
-            count = winreg.QueryInfoKey(key)[0]
-            for i in range(count):
-                try:
-                    subkey_name = winreg.EnumKey(key, i)
-                    with winreg.OpenKey(key, subkey_name) as subkey:
-                        found = _extract_exe_from_subkey(
-                            winreg, subkey, app_name_lower
-                        )
-                        if found:
-                            return found
-                except OSError:
-                    continue
-    except OSError:
-        return None
-    return None
-
-
-def _find_executable_in_registry(app_name: str) -> str | None:
-    """通过注册表查找应用程序的可执行文件路径.
-
-    Args:
-        app_name: 应用程序名称
-
-    Returns:
-        应用程序路径，如果没找到则返回None
-    """
-    try:
-        import winreg
-    except ImportError:
-        logger.debug("[WindowsLauncher] winreg模块不可用，跳过注册表查找")
-        return None
-
-    app_name_lower = app_name.lower()
-    try:
-        for registry_path in _UNINSTALL_REGISTRY_PATHS:
-            found = _search_registry_path(winreg, registry_path, app_name_lower)
-            if found:
-                return found
-        return None
-    except Exception as e:
-        logger.debug(f"[WindowsLauncher] 注册表查找失败: {e}")
-        return None
-
-
-def _launch_uwp_app(app_name: str) -> bool:
-    """尝试启动 UWP（Windows Store）应用程序.
-
-    通过 $env:_APP_QUERY 环境变量传递应用名称，
-    避免将用户输入直接拼接到 PowerShell 脚本中。
-
-    Args:
-        app_name: 应用程序名称
-
-    Returns:
-        启动是否成功
-    """
-    try:
-        # 脚本从环境变量读取查询字符串，不含用户输入
-        powershell_script = (
-            "$q = $env:_APP_QUERY\n"
-            "$app = Get-AppxPackage "
-            '| Where-Object {$_.Name -like "*$q*" '
-            '-or $_.PackageFullName -like "*$q*"} '
-            "| Select-Object -First 1\n"
-            "if ($app) {\n"
-            "    $manifest = Get-AppxPackageManifest $app.PackageFullName\n"
-            "    $appId = $manifest.Package.Applications.Application.Id\n"
-            "    if ($appId) {\n"
-            '        Start-Process "shell:AppsFolder\\$($app.PackageFullName)!$appId"\n'
-            '        Write-Output "Success"\n'
-            "    }\n"
-            "}"
-        )
-
-        encoded = base64.b64encode(powershell_script.encode("utf-16-le")).decode(
-            "ascii"
-        )
-
-        env = os.environ.copy()
-        env["_APP_QUERY"] = app_name
-
-        result = subprocess.run(
-            ["powershell", "-EncodedCommand", encoded],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            env=env,
-        )
-
-        if result.returncode == 0 and "Success" in result.stdout:
+        if target == "ms-settings:":
+            os.startfile("ms-settings:")
+            logger.info("[WindowsLauncher] 已打开系统设置")
             return True
 
-    except Exception as e:
-        logger.debug(f"[WindowsLauncher] UWP启动异常: {e}")
+        resolved = shutil.which(f"{target}.exe") or shutil.which(target)
+        if not resolved:
+            logger.warning(f"[WindowsLauncher] 未找到系统应用可执行文件: {target}")
+            return False
 
+        subprocess.Popen(
+            [resolved],
+            creationflags=_DETACHED_PROCESS,
+        )
+        logger.info(f"[WindowsLauncher] 系统应用启动成功: {target} ({resolved})")
+        return True
+    except Exception as e:
+        logger.error(f"[WindowsLauncher] 系统应用启动失败: {e}", exc_info=True)
+        return False
+
+
+def launch_application(app_target: str) -> bool:
+    """安全兼容入口：仅分发到已校验的目标类型，不执行任意字符串或 PowerShell 命令."""
+    if not isinstance(app_target, str) or not app_target.strip():
+        return False
+
+    target = app_target.strip()
+    if target.startswith("shell:AppsFolder\\"):
+        return launch_uwp_app_by_path(target)
+    if target.lower().endswith(".lnk"):
+        return launch_shortcut(target)
+    if target.lower().endswith(".exe"):
+        return launch_executable(target)
+    if target.lower() in _ALLOWED_WINDOWS_SYSTEM_APPS:
+        return launch_system_app(target)
+
+    logger.warning(f"[WindowsLauncher] 拒绝未受信任的启动目标: {target!r}")
     return False

@@ -265,15 +265,20 @@ async def test_kill_preserves_unambiguous_exact_alias(monkeypatch):
 @pytest.mark.asyncio
 async def test_macos_open_rejection_does_not_report_launch_success(monkeypatch):
     monkeypatch.setattr(
-        launcher, "_find_matching_application", AsyncMock(return_value=None)
+        launcher,
+        "_find_matching_application",
+        AsyncMock(
+            return_value={
+                "name": "AuditMissingApp",
+                "path": "AuditMissingApp",
+                "type": "system",
+            }
+        ),
     )
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(launcher_mac.os.path, "exists", lambda _: False)
     run = Mock(return_value=SimpleNamespace(returncode=1, stderr="not found"))
     monkeypatch.setattr(launcher_mac.subprocess, "run", run)
-    monkeypatch.setattr(
-        launcher_mac.subprocess, "Popen", Mock(side_effect=OSError("not found"))
-    )
     assert (
         text(await app_tools()["launch"].call({"app_name": "AuditMissingApp"}))
         == "false"
@@ -285,16 +290,15 @@ async def test_macos_open_rejection_does_not_report_launch_success(monkeypatch):
 @pytest.mark.asyncio
 async def test_macos_open_acceptance_does_not_wait_for_gui(monkeypatch):
     monkeypatch.setattr(
-        launcher, "_find_matching_application", AsyncMock(return_value=None)
+        launcher,
+        "_find_matching_application",
+        AsyncMock(
+            return_value={"name": "AuditApp", "path": "AuditApp", "type": "system"}
+        ),
     )
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     run = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(launcher_mac.subprocess, "run", run)
-    monkeypatch.setattr(
-        launcher_mac.subprocess,
-        "Popen",
-        Mock(side_effect=AssertionError("GUI fallback")),
-    )
     assert text(await app_tools()["launch"].call({"app_name": "AuditApp"})) == "true"
     assert run.call_args.args[0] == ["open", "-a", "AuditApp"]
 
@@ -435,7 +439,11 @@ async def test_kill_refuses_aliases_resolving_to_distinct_apps(monkeypatch):
 @pytest.mark.asyncio
 async def test_macos_checked_open_can_reach_successful_bundle_fallback(monkeypatch):
     monkeypatch.setattr(
-        launcher, "_find_matching_application", AsyncMock(return_value=None)
+        launcher,
+        "_find_matching_application",
+        AsyncMock(
+            return_value={"name": "AuditApp", "path": "AuditApp", "type": "system"}
+        ),
     )
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(launcher_mac.os.path, "exists", lambda _: True)
@@ -443,9 +451,6 @@ async def test_macos_checked_open_can_reach_successful_bundle_fallback(monkeypat
         side_effect=[SimpleNamespace(returncode=1), SimpleNamespace(returncode=0)]
     )
     monkeypatch.setattr(launcher_mac.subprocess, "run", run)
-    monkeypatch.setattr(
-        launcher_mac.subprocess, "Popen", Mock(side_effect=OSError("no executable"))
-    )
     assert text(await app_tools()["launch"].call({"app_name": "AuditApp"})) == "true"
     assert run.call_args.args[0] == ["open", "/Applications/AuditApp.app"]
 
@@ -453,7 +458,11 @@ async def test_macos_checked_open_can_reach_successful_bundle_fallback(monkeypat
 @pytest.mark.asyncio
 async def test_macos_open_timeout_reaches_failure_without_hanging(monkeypatch):
     monkeypatch.setattr(
-        launcher, "_find_matching_application", AsyncMock(return_value=None)
+        launcher,
+        "_find_matching_application",
+        AsyncMock(
+            return_value={"name": "AuditApp", "path": "AuditApp", "type": "system"}
+        ),
     )
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(launcher_mac.os.path, "exists", lambda _: False)
@@ -461,9 +470,6 @@ async def test_macos_open_timeout_reaches_failure_without_hanging(monkeypatch):
         launcher_mac.subprocess,
         "run",
         Mock(side_effect=launcher_mac.subprocess.TimeoutExpired("open", 5)),
-    )
-    monkeypatch.setattr(
-        launcher_mac.subprocess, "Popen", Mock(side_effect=OSError("no executable"))
     )
     assert text(await app_tools()["launch"].call({"app_name": "AuditApp"})) == "false"
 
