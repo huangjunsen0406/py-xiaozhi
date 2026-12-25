@@ -2,7 +2,7 @@ name: Python checks
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -58,7 +58,7 @@ jobs:
       - name: Run unit and regression tests
         run: uv run --no-sync python -m pytest -q -W error::RuntimeWarning
 
-  wheel:
+  platform-checks:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -76,18 +76,6 @@ jobs:
       - name: Verify an installed wheel outside the checkout
         shell: bash
         run: python scripts/check_wheel.py dist/*.whl
-
-  native-loopback:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
