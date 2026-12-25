@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-14
             platform: macos-arm64
             artifact: "installer/*.dmg"
             mac_arch: arm64
-          # 在 arm runner 上经 Rosetta 打 Intel 包，避免 macos-13 排队
-          - os: macos-latest
+          # 使用独立 Intel runner 池，避免两个 macOS 构建同时挤占 arm64 runner 队列
+          - os: macos-15-intel
             platform: macos-x64
             artifact: "installer/*.dmg"
             mac_arch: x64
@@ -45,7 +45,7 @@ jobs:
       # mac x64：Rosetta + 自包含 x86_64 Python
       # 不用 actions/setup-python 的 darwin-x64（依赖 /usr/local/opt/gettext 的 Intel Homebrew）
       - name: Install Rosetta (macOS x64 cross-build)
-        if: runner.os == 'macOS' && matrix.mac_arch == 'x64'
+        if: runner.os == 'macOS' && runner.arch == 'ARM64' && matrix.mac_arch == 'x64'
         run: |
           if /usr/bin/pgrep -q oahd; then
             echo "Rosetta already installed"
