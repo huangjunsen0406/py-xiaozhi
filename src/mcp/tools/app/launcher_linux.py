@@ -1,15 +1,31 @@
 """Linux系统应用程序启动器.
 
 提供Linux平台下的应用程序启动功能。
-所有 subprocess 调用均使用列表形式，不使用 shell=True。
+安全边界：
+- 所有 subprocess 调用均使用列表形式，不使用 shell=True；
+- 仅允许启动已验证的 ``.desktop`` 文件（经由 ``gio launch``）或白名单内的系统 GUI 应用，
+  严禁直接 ``Popen([raw_name])`` 或 ``xdg-open`` 兜底执行任意路径。
 """
 
 import os
+import shutil
 import subprocess
 
 from src.logging import get_logger
 
 logger = get_logger()
+
+# 与 scanner_linux.py 对齐的内置系统应用白名单
+_ALLOWED_LINUX_SYSTEM_APPS = frozenset(
+    {
+        "gedit",
+        "firefox",
+        "gnome-calculator",
+        "nautilus",
+        "gnome-terminal",
+        "gnome-control-center",
+    }
+)
 
 
 def launch_desktop_file(desktop_path: str) -> bool:
@@ -19,6 +35,16 @@ def launch_desktop_file(desktop_path: str) -> bool:
     Wait only for the short-lived launcher; never wait for the GUI process.
     Missing GIO or rejected entries are failures, not raw-Exec fallbacks.
     """
+    if (
+        not isinstance(desktop_path, str)
+        or not desktop_path.endswith(".desktop")
+        or desktop_path.startswith("-")
+        or "\x00" in desktop_path
+        or ".." in desktop_path.split(os.sep)
+    ):
+        logger.warning("[LinuxLauncher] 拒绝无效的 .desktop 路径: %r", desktop_path)
+        return False
+
     try:
         result = subprocess.run(
             ["gio", "launch", desktop_path],
@@ -32,98 +58,42 @@ def launch_desktop_file(desktop_path: str) -> bool:
         return False
 
 
-def launch_application(app_name: str) -> bool:
-    """在Linux上启动应用程序.
+def launch_system_app(cmd_name: str) -> bool:
+    """启动白名单内的 Linux 系统 GUI 应用."""
+    if not isinstance(cmd_name, str):
+        return False
+    target = cmd_name.strip()
+    if target not in _ALLOWED_LINUX_SYSTEM_APPS:
+        logger.warning("[LinuxLauncher] 拒绝未在白名单的系统应用: %r", cmd_name)
+        return False
 
-    Args:
-        app_name: 应用程序名称
+    resolved = shutil.which(target)
+    if not resolved:
+        logger.warning("[LinuxLauncher] 未找到系统应用可执行文件: %s", target)
+        return False
 
-    Returns:
-        bool: 启动是否成功
-    """
     try:
-        logger.info(f"[LinuxLauncher] 启动应用程序: {app_name}")
-
-        # 方法1: 直接使用应用程序名称
-        try:
-            subprocess.Popen(
-                [app_name],
-                start_new_session=True,
-            )
-            logger.info(f"[LinuxLauncher] 直接启动成功: {app_name}")
-            return True
-        except (OSError, subprocess.SubprocessError):
-            logger.debug(f"[LinuxLauncher] 直接启动失败: {app_name}")
-
-        # 方法2: 使用which查找应用程序路径
-        try:
-            result = subprocess.run(
-                ["which", app_name],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-            if result.returncode == 0:
-                app_path = result.stdout.strip()
-                subprocess.Popen(
-                    [app_path],
-                    start_new_session=True,
-                )
-                logger.info(f"[LinuxLauncher] 通过which启动成功: {app_name}")
-                return True
-        except (OSError, subprocess.SubprocessError):
-            logger.debug(f"[LinuxLauncher] which启动失败: {app_name}")
-
-        # 方法3: 尝试常见的应用程序路径
-        common_paths = [
-            f"/usr/bin/{app_name}",
-            f"/usr/local/bin/{app_name}",
-            f"/opt/{app_name}/{app_name}",
-            f"/snap/bin/{app_name}",
-        ]
-
-        for path in common_paths:
-            if os.path.exists(path):
-                subprocess.Popen(
-                    [path],
-                    start_new_session=True,
-                )
-                logger.info(
-                    f"[LinuxLauncher] 通过常见路径启动成功: {app_name} ({path})"
-                )
-                return True
-
-        # 方法4: 尝试.desktop文件启动
-        desktop_dirs = [
-            "/usr/share/applications",
-            "/usr/local/share/applications",
-            os.path.expanduser("~/.local/share/applications"),
-        ]
-
-        for desktop_dir in desktop_dirs:
-            desktop_file = os.path.join(desktop_dir, f"{app_name}.desktop")
-            if os.path.exists(desktop_file):
-                subprocess.Popen(
-                    ["gtk-launch", f"{app_name}.desktop"],
-                    start_new_session=True,
-                )
-                logger.info(f"[LinuxLauncher] 通过desktop文件启动成功: {app_name}")
-                return True
-
-        # 方法5: 兜底使用 xdg-open（仅当目标路径/URI存在或其它策略均失败时）
-        try:
-            subprocess.Popen(
-                ["xdg-open", app_name],
-                start_new_session=True,
-            )
-            logger.info(f"[LinuxLauncher] 使用xdg-open启动成功: {app_name}")
-            return True
-        except (OSError, subprocess.SubprocessError):
-            logger.debug(f"[LinuxLauncher] xdg-open启动失败: {app_name}")
-
-        logger.warning(f"[LinuxLauncher] 所有Linux启动方法都失败了: {app_name}")
+        subprocess.Popen(
+            [resolved],
+            start_new_session=True,
+        )
+        logger.info("[LinuxLauncher] 系统应用启动成功: %s (%s)", target, resolved)
+        return True
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.warning("[LinuxLauncher] 系统应用启动失败: %s", error)
         return False
 
-    except Exception as e:
-        logger.error(f"[LinuxLauncher] Linux启动失败: {e}", exc_info=True)
+
+def launch_application(app_target: str) -> bool:
+    """安全兼容入口：仅允许 .desktop 文件或白名单系统应用，禁止裸 Popen / xdg-open."""
+    if not isinstance(app_target, str) or not app_target.strip():
         return False
+
+    target = app_target.strip()
+    if target.endswith(".desktop"):
+        return launch_desktop_file(target)
+    if target in _ALLOWED_LINUX_SYSTEM_APPS:
+        return launch_system_app(target)
+
+    logger.warning("[LinuxLauncher] 拒绝未受信任的启动目标: %r", target)
+    return False
