@@ -338,6 +338,9 @@ jobs:
   publish:
     name: Publish Release Assets
     needs: build
+    # 即使个别平台因 runner 排队超时取消或失败，也先上传已构建成功的平台安装包；
+    # 后续对失败平台点击 Re-run failed jobs 成功后会自动补传（--clobber）。
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Download all platform artifacts
@@ -349,12 +352,16 @@ jobs:
 
       - name: List downloaded release assets
         run: |
+          mkdir -p dist/release
           ls -lh dist/release
           shopt -s nullglob
           files=(dist/release/*)
           if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::未下载到任何发布产物"
+            echo "::error::未下载到任何发布产物（所有平台均构建失败或取消）"
             exit 1
+          fi
+          if [ "${{ needs.build.result }}" != "success" ]; then
+            echo "::warning::部分平台构建未成功（build=${{ needs.build.result }}），将先上传已完成的 ${#files[@]} 个安装包，可在失败平台重跑后自动补传"
           fi
 
       - name: Upload assets to GitHub Release (with retry)
