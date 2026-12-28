@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             platform: macos-arm64
             artifact: "installer/*.dmg"
             mac_arch: arm64
