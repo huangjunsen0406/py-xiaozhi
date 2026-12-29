@@ -12,7 +12,7 @@ A collection of ecosystem projects related to py-xiaozhi.
 
 | Project | Description | Link |
 |------|------|------|
-| **xiaozhi-esp32** | Xiaozhi ESP32 version | [GitHub](https://github.com/78/xiaozhi-esp32) |
+| **xiaozhi-esp32** | Official open-source ESP32 hardware reference implementation and communication protocol spec for XiaoZhi AI (offline wake word, full-duplex on AEC hardware, device-side MCP) | [GitHub](https://github.com/78/xiaozhi-esp32) · [Official Docs](https://docs.xiaozhi.me/en/) |
 | **xiaozhi-in-rdk** | Official D-Robotics RDK port supporting RDK X3/X5/S100 with YOLOv8 object detection | [GitHub](https://github.com/D-Robotics/xiaozhi-in-rdk) |
 | **xiaozhi-esp32-server** | Xiaozhi backend service (Python), supports self-hosted servers with a full management dashboard | [GitHub](https://github.com/xinnan-tech/xiaozhi-esp32-server) |
 | **xiaozhi-esp32-server-java** | Xiaozhi backend service (Java), enterprise-grade management platform with device monitoring, voice customization, role switching | [GitHub](https://github.com/joey-zhou/xiaozhi-esp32-server-java) |

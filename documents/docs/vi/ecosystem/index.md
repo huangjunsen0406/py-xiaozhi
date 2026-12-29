@@ -12,7 +12,7 @@ Tổng hợp và giới thiệu các dự án trong hệ sinh thái liên quan �
 
 | Dự án | Mô tả | Liên kết |
 |------|------|------|
-| **xiaozhi-esp32** | Phiên bản phần cứng ESP32 gốc của Xiaozhi | [GitHub](https://github.com/78/xiaozhi-esp32) |
+| **xiaozhi-esp32** | Bản triển khai tham chiếu phần cứng dòng ESP32 và đặc tả giao thức mở chính thức của XiaoZhi AI (đánh thức ngoại tuyến, hội thoại song công trên phần cứng có AEC, điều khiển MCP trên thiết bị) | [GitHub](https://github.com/78/xiaozhi-esp32) · [Tài liệu chính thức](https://docs.xiaozhi.me/en/) |
 | **xiaozhi-in-rdk** | Bản thích ứng chính thức của D-Robotics cho bo mạch RDK X3/X5/S100, tích hợp nhận diện vật thể YOLOv8 | [GitHub](https://github.com/D-Robotics/xiaozhi-in-rdk) |
 | **xiaozhi-esp32-server** | Máy chủ backend Xiaozhi viết bằng Python, hỗ trợ tự triển khai kèm bảng điều khiển quản trị đầy đủ | [GitHub](https://github.com/xinnan-tech/xiaozhi-esp32-server) |
 | **xiaozhi-esp32-server-java** | Máy chủ backend Xiaozhi viết bằng Java, nền tảng quản lý cấp doanh nghiệp hỗ trợ giám sát thiết bị, tùy chỉnh giọng nói và chuyển đổi vai trò | [GitHub](https://github.com/joey-zhou/xiaozhi-esp32-server-java) |
