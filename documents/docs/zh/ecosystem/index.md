@@ -12,7 +12,7 @@ outline: deep
 
 | 项目 | 描述 | 链接 |
 |------|------|------|
-| **xiaozhi-esp32** | 小智 ESP32 版本 | [GitHub](https://github.com/78/xiaozhi-esp32) |
+| **xiaozhi-esp32** | 小智 AI 官方开源 ESP32 系列硬件端参考实现与通信协议规范主仓，支持离线唤醒、具备 AEC 硬件的实时全双工交互与设备端 MCP 控制 | [GitHub](https://github.com/78/xiaozhi-esp32) · [官方文档](https://docs.xiaozhi.me/zh/) |
 | **xiaozhi-in-rdk** | 地瓜机器人官方 RDK 适配版，支持 RDK X3/X5/S100，集成 YOLOv8 目标检测 | [GitHub](https://github.com/D-Robotics/xiaozhi-in-rdk) |
 | **xiaozhi-esp32-server** | 小智后端服务 Python 版，支持自建服务器，完整的智控台管理界面 | [GitHub](https://github.com/xinnan-tech/xiaozhi-esp32-server) |
 | **xiaozhi-esp32-server-java** | 小智后端服务 Java 版，企业级管理平台，提供设备监控、音色定制、角色切换 | [GitHub](https://github.com/joey-zhou/xiaozhi-esp32-server-java) |
