@@ -12,6 +12,7 @@ from .formatters import ColoredFormatter, JsonFormatter, SimpleFormatter
 from .log_config import LoggingConfig, load_logging_config
 from .log_handlers import (
     AsyncHandler,
+    NonBlockingConsoleHandler,
     TimeSizeRotatingFileHandler,
 )
 
@@ -42,6 +43,7 @@ __all__ = [
     # 处理器
     "TimeSizeRotatingFileHandler",
     "AsyncHandler",
+    "NonBlockingConsoleHandler",
 ]
 
 
@@ -126,11 +128,14 @@ def setup_logging(
             handler.addFilter(f)
         return handler
 
-    # 创建处理器列表
+    # 创建文件类处理器列表与独立控制台处理器
     handlers: list[logging.Handler] = []
+    console_wrapper: logging.Handler | None = None
     log_level = getattr(logging, config.level, logging.INFO)
 
-    # 控制台处理器
+    # 控制台处理器：在交互式终端（如 Windows CMD/PowerShell）下使用独立非阻塞写线程，
+    # 避免 Windows 快速编辑模式选中文本阻塞主线程，且不与文件 handler 共享队列；
+    # 非 TTY（如 pytest capsys / 重定向管道）保持同步写入以保证输出顺序确定。
     if config.enable_console:
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(log_level)
@@ -142,7 +147,10 @@ def setup_logging(
         )
         for f in _make_filters():
             console_handler.addFilter(f)
-        handlers.append(console_handler)
+        is_tty = bool(getattr(sys.stdout, "isatty", lambda: False)())
+        console_wrapper = (
+            NonBlockingConsoleHandler(console_handler) if is_tty else console_handler
+        )
 
     # 文件处理器
     log_file = None
@@ -178,7 +186,12 @@ def setup_logging(
             _build_rotating_handler(json_file, log_level, JsonFormatter())
         )
 
-    # 使用异步处理器包装
+    # 挂载独立非阻塞控制台处理器
+    if console_wrapper is not None:
+        root_logger.addHandler(console_wrapper)
+        _owned_handlers.append(console_wrapper)
+
+    # 使用异步处理器包装文件类 handlers
     if config.enable_async and handlers:
         async_handler = AsyncHandler(handlers)
         root_logger.addHandler(async_handler)
