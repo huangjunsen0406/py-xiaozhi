@@ -265,3 +265,85 @@ class AsyncHandler(QueueHandler):
                 self.handleError(record)
         finally:
             self.release()
+
+
+class NonBlockingConsoleHandler(logging.Handler):
+    """非阻塞控制台日志处理器（独立有界队列 + 守护写线程）.
+
+    解决 Windows 控制台开启「快速编辑模式」时，鼠标选中 CMD 文本导致
+    stdout.write() 挂起并阻塞 Qt/GUI 主线程的问题：
+    - emit() 仅做非阻塞入队，队列满时计数丢弃，绝不阻塞调用方；
+    - 与文件日志 handler 解耦，控制台卡住不影响 app.log / error.log 写入；
+    - close() 限时等待（默认 0.5s），即使控制台仍被选中挂起也能正常退出进程。
+    """
+
+    _SENTINEL = object()
+
+    def __init__(
+        self,
+        sink: logging.Handler,
+        queue_size: int = 2048,
+        close_timeout: float = 0.5,
+    ) -> None:
+        super().__init__(level=sink.level)
+        self._sink = sink
+        self._close_timeout = close_timeout
+        self._queue: queue.Queue = queue.Queue(maxsize=max(1, queue_size))
+        self._accepting = True
+        self._close_lock = threading.Lock()
+        self.dropped_records = 0
+        self._worker = threading.Thread(
+            target=self._run,
+            name="ConsoleLogWriter",
+            daemon=True,
+        )
+        self._worker.start()
+        atexit.register(self.close)
+
+    def _run(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is self._SENTINEL:
+                break
+            try:
+                self._sink.handle(item)
+            except Exception:
+                # 控制台流异常或已关闭时静默忽略，避免递归打日志
+                pass
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if not self._accepting:
+            return
+        try:
+            self._queue.put_nowait(record)
+        except queue.Full:
+            self.dropped_records += 1
+
+    def close(self) -> None:
+        with self._close_lock:
+            if self._closed:
+                return
+            self._accepting = False
+            try:
+                self._queue.put_nowait(self._SENTINEL)
+            except queue.Full:
+                try:
+                    self._queue.get_nowait()
+                except queue.Empty:
+                    pass
+                try:
+                    self._queue.put_nowait(self._SENTINEL)
+                except queue.Full:
+                    pass
+            self._worker.join(timeout=self._close_timeout)
+            if not self._worker.is_alive():
+                try:
+                    self._sink.flush()
+                except Exception:
+                    pass
+                try:
+                    self._sink.close()
+                except Exception:
+                    pass
+            atexit.unregister(self.close)
+            super().close()

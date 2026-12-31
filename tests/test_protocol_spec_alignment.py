@@ -279,7 +279,7 @@ async def test_mcp_modern_per_call_vision_isolation(monkeypatch):
 
     posted: list[tuple[str, dict]] = []
 
-    def fake_post(url, headers=None, files=None, timeout=10):
+    def fake_post(url, headers=None, files=None, timeout=10, **_kwargs):
         posted.append((url, dict(headers or {})))
         return SimpleNamespace(status_code=200, text="red cup")
 
