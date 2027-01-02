@@ -125,6 +125,10 @@ def test_python_t_calls_reference_existing_keys():
         ("vi", "vi_VN"),
         ("vi-VN", "vi_VN"),
         ("vi_VN.UTF-8", "vi_VN"),
+        ("ja", "ja_JP"),
+        ("ja-JP", "ja_JP"),
+        ("ja_JP.UTF-8", "ja_JP"),
+        ("Japanese_Japan.932", "ja_JP"),
         ("auto", None),
         ("C", None),
         ("POSIX", None),
@@ -144,6 +148,9 @@ def test_detect_system_locale_priority(monkeypatch):
     monkeypatch.setenv("LANG", "vi_VN.UTF-8")
     assert detect_system_locale() == "vi_VN"
 
+    monkeypatch.setenv("LANG", "ja_JP.UTF-8")
+    assert detect_system_locale() == "ja_JP"
+
     monkeypatch.setenv("LANG", "fr_FR.UTF-8")
     assert detect_system_locale() == "en_US"
 
@@ -151,7 +158,7 @@ def test_detect_system_locale_priority(monkeypatch):
     assert detect_system_locale() == "zh_CN"
 
 
-def test_presenter_and_session_hot_switch_across_three_locales():
+def test_presenter_and_session_hot_switch_across_locales():
     class FakeViewport:
         def __init__(self):
             self.status = ""
@@ -201,6 +208,13 @@ def test_presenter_and_session_hot_switch_across_three_locales():
     assert vp.status == "Đang nghe..."
     assert vp.media == "Đang phát: Demo"
     assert vp.button == "Giữ để nói"
+
+    set_language("ja_JP")
+    presenter.refresh_locale()
+    session.refresh_locale()
+    assert vp.status == "聞き取り中..."
+    assert vp.media == "再生中: Demo"
+    assert vp.button == "押して話す"
 
 
 def test_settings_model_language_live_preview_and_discard():

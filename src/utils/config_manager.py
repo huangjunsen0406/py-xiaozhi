@@ -78,7 +78,7 @@ class ConfigManager:
         "SYSTEM_OPTIONS": {
             "CLIENT_ID": None,
             "DEVICE_ID": None,
-            "LANGUAGE": "auto",  # auto | zh_CN | en_US | vi_VN
+            "LANGUAGE": "auto",  # auto | zh_CN | en_US | vi_VN | ja_JP
             "WINDOW_SIZE_MODE": "default",
             "NETWORK": {
                 "OTA_VERSION_URL": "https://api.tenclass.net/xiaozhi/ota/",
