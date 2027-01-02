@@ -311,7 +311,7 @@
   "tui.settings.save_failed": "Lưu thất bại: {error}",
 
   "tui.field.language": "Ngôn ngữ",
-  "tui.field.language_help": "auto / zh_CN / en_US / vi_VN",
+  "tui.field.language_help": "auto / zh_CN / en_US / vi_VN / ja_JP",
   "tui.field.ota_url": "OTA URL",
   "tui.field.ota_url_help": "Địa chỉ cấu hình OTA / kích hoạt",
   "tui.field.ws_url": "WebSocket URL",

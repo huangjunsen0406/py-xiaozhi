@@ -311,7 +311,7 @@
   "tui.settings.save_failed": "Save failed: {error}",
 
   "tui.field.language": "Language",
-  "tui.field.language_help": "auto / zh_CN / en_US / vi_VN",
+  "tui.field.language_help": "auto / zh_CN / en_US / vi_VN / ja_JP",
   "tui.field.ota_url": "OTA URL",
   "tui.field.ota_url_help": "OTA / activation endpoint URL",
   "tui.field.ws_url": "WebSocket URL",

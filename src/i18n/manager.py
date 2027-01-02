@@ -14,7 +14,7 @@ from src.logging import get_logger
 
 logger = get_logger()
 
-SUPPORTED_LOCALES: tuple[str, ...] = ("zh_CN", "en_US", "vi_VN")
+SUPPORTED_LOCALES: tuple[str, ...] = ("zh_CN", "en_US", "vi_VN", "ja_JP")
 LANGUAGE_CHOICES: tuple[str, ...] = ("auto", *SUPPORTED_LOCALES)
 DEFAULT_LOCALE: str = "zh_CN"
 
@@ -22,6 +22,7 @@ NATIVE_LOCALE_NAMES: dict[str, str] = {
     "zh_CN": "简体中文",
     "en_US": "English",
     "vi_VN": "Tiếng Việt",
+    "ja_JP": "日本語",
 }
 
 _LOCALES_DIR = Path(__file__).resolve().parent / "locales"
@@ -43,13 +44,15 @@ def normalize_locale(raw: str | None) -> str | None:
         return "zh_CN"
     if low.startswith("vi") or "vietnamese" in low:
         return "vi_VN"
+    if low.startswith("ja"):
+        return "ja_JP"
     if low.startswith("en") or "english" in low:
         return "en_US"
     return None
 
 
 def detect_system_locale() -> str:
-    """按环境变量与系统 locale 推断默认语言；非中/越语环境默认英文."""
+    """按环境变量与系统 locale 推断默认语言；非中/越/日语环境默认英文."""
     # 1. 显式环境变量优先
     env_lang = os.environ.get("XIAOZHI_LANG")
     if env_lang:
@@ -123,7 +126,7 @@ class I18nManager:
             return self._setting
 
     def set_language(self, lang: str | None) -> str:
-        """设置语言（支持 'auto' / 'zh_CN' / 'en_US' / 'vi_VN'），变化时广播通知."""
+        """设置语言（支持 'auto' / 'zh_CN' / 'en_US' / 'vi_VN' / 'ja_JP'），变化时广播通知."""
         raw = (lang or "auto").strip()
         if raw.lower() == "auto":
             resolved = detect_system_locale()
